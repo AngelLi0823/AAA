@@ -11,12 +11,13 @@
 | `HW3baseline.ipynb` | Baseline，Epoch 1–20，生成固定驗證配對 |
 | `HW3finetune.ipynb` | 載入 Epoch 20，微調 Epoch 21–30 |
 | `hw3finetune3.ipynb` | 載入 Epoch 30，混合退化微調 Epoch 31–40，Single/TTA8 推論及 CSV 生成 |
+| `inference.ipynb` | 載入 best_model.pt，執行 TTA8 推論及 Kaggle CSV 生成 |
 | `best_model.pt` | 最終 Epoch 39 模型的 state_dict |
 | `README.md` | 環境、訓練及推論重現說明 |
 
 ## 3. 環境及資料準備
 
-使用 Google Colab GPU Runtime（使用 NVIDIA Tesla T4），Python、PyTorch、torchvision、NumPy、SciPy、OpenCV、Pillow、matplotlib、tqdm、timm、pytorch-msssim。訓練使用 CUDA AMP。Notebook 內含 Git clone 與必要套件安裝指令。PyTorch/CUDA 使用 Colab 相容版本。
+使用 Google Colab GPU Runtime（ NVIDIA Tesla T4），Python、PyTorch、torchvision、NumPy、SciPy、OpenCV、Pillow、matplotlib、tqdm、timm、pytorch-msssim。訓練使用 CUDA AMP。Notebook 內含 Git clone 與必要套件安裝指令。PyTorch/CUDA 使用 Colab 相容版本。
 
 外部程式碼（僅使用程式碼，不下載預訓練權重）：
 - BSRGAN: https://github.com/cszn/BSRGAN
@@ -24,21 +25,43 @@
 
 BSRGAN 的 SciPy 相容性修補已包含於各訓練 Notebook。原始 Notebook 未固定 Git commit 或套件版本，因此不同環境可能產生數值差異。
 目錄如下：
+
 ```text
 /content/DL_Hw3_Dataset/
-  train/   # 根目錄 3450 張 HR PNG
-  val/     # 100 張 HR PNG
-  test/    # 75 張 LR PNG
+├── train/                    # 3450 張 HR PNG
+├── val/                      # 100 張 HR PNG
+└── test/                     # 75 張 LR PNG
+
 /content/drive/MyDrive/DLHW3/
-  ntnuee-115-1-deep-learning-homework-3.zip
-  val_bsrgan_v1/LR/  # baseline 自動生成
-  val_bsrgan_v1/HR/
-  checkpoints/
-  baseline_v1/
-  results/
-  submissions/
-  best_model.pt     # 將繳交權重放在此處以直接推論
+├── ntnuee-115-1-deep-learning-homework-3.zip
+├── best_model.pt             # 最終 Epoch 39 模型權重
+├── val_bsrgan_v1/            # Baseline 生成的固定驗證集
+│   ├── LR/
+│   └── HR/
+├── checkpoints/
+│   ├── swinir_light_v1/      # Baseline
+│   │   ├── best.pth
+│   │   └── latest.pth
+│   ├── swinir_light_v1_ft1/  # 第一次微調
+│   │   ├── best.pth
+│   │   └── latest.pth
+│   └── swinir_light_v1_ft3/  # 混合退化微調
+│       ├── best.pth
+│       └── latest.pth
+├── baseline_v1/              # Baseline checkpoint 備份
+├── results/                  # 原實驗 SR 影像
+├── submissions/              # 原實驗 Kaggle CSV
+└── inference_reproduction/   # 獨立推論結果
+    ├── results/
+    └── submissions/
+        └── swinir_light_v1_ft3_epoch39_tta8.csv
 ```
+
+上述目錄為完整訓練及推論流程所使用的資料與輸出結構。
+若僅需重現最終 Kaggle Submission，只需準備原始資料集 ZIP
+與 `best_model.pt`，並執行 `inference.ipynb`，
+無須準備訓練用 Checkpoint 或固定驗證集。
+
 ## 4. 模型架構與參數量
 
 | 設定 | 數值 |
@@ -90,21 +113,21 @@ FT1/FT3 使用 BT.601 Y-channel PSNR（SR 先量化至 8-bit）與 RGB Gaussian 
 ### Stage 1 — HW3baseline.ipynb
 
 1. 使用 GPU Runtime，準備資料 ZIP。重訓請使用空的 checkpoint 目錄 `checkpoints/swinir_light_v1`，並備份既有成果；若要重建驗證集，亦使用空的 `val_bsrgan_v1`。
-2. 依序執行 Code。
-3. 若 Runtime 中斷，先重跑初始化與 Resume Cell，再訓練剩餘輪數，避免超過 Epoch 20。
-4. 原實驗產生 `checkpoints/swinir_light_v1/latest.pth`（Epoch 20）及 `best.pth`（Epoch 18）。Cells 39–49 為檢查、視覺化及 baseline 推論，可在需要時執行。
+2. 依序執行程式。
+3. 若 Runtime 中斷，先重新執行初始化及 Checkpoint Resume 程式，載入 latest.pth 後繼續訓練剩餘輪數，避免超過 Epoch 20。
+4. 原實驗產生 `checkpoints/swinir_light_v1/latest.pth`（Epoch 20）及 `best.pth`（Epoch 18）。
 
 ### Stage 2 — HW3finetune.ipynb
 
 1. 使用新 GPU Runtime，保留 Stage 1 的 checkpoint 及驗證 cache。
-2. 並檢查 best=18、latest=20；Cell 29 載入 Epoch 20 latest 權重。
-3. 確認 `checkpoints/swinir_light_v1_ft1` 無舊 checkpoint，再依序執行code，訓練 10 epochs。
+2. 確認原實驗的 Baseline Checkpoint 為 best（Epoch 18）及 latest（Epoch 20），載入 Epoch 20 的 latest.pth 作為微調初始權重。
+3. 確認 `checkpoints/swinir_light_v1_ft1` 無舊 checkpoint，再依序執行程式，訓練 10 epochs。
 4. 原實驗 `checkpoints/swinir_light_v1_ft1/best.pth` 為 Epoch 30，提供下一階段使用。
 
 ### Stage 3 — hw3finetune3.ipynb
 
 1. 使用新 GPU Runtime，保留固定驗證 cache 及 FT1 best checkpoint。
-2. 確認 `checkpoints/swinir_light_v1_ft3` 無舊 checkpoint。依序執行 code。
+2. 確認 `checkpoints/swinir_light_v1_ft3` 無舊 checkpoint。依序執行程式。
 3. 原實驗最佳模型為 Epoch 39，儲存於 `checkpoints/swinir_light_v1_ft3/best.pth`。
 4. 如需匯出最終權重，在 Colab 執行：
 
@@ -113,14 +136,14 @@ from pathlib import Path
 import torch
 root = Path('/content/drive/MyDrive/DLHW3')
 ckpt = torch.load(root/'checkpoints/swinir_light_v1_ft3/best.pth',
-                  map_location='cpu', weights_only=True)
+                  map_location='cpu', weights_only=False)
 assert ckpt['epoch'] == 39
 torch.save(ckpt['model'], root/'best_model.pt')
 ```
 
 ## 7. 使用 best_model.pt 重現最終推論
 
-1. 開啟 `Inference.ipynb`，使用 GPU Runtime。
+1. 開啟 `inference.ipynb`，使用 GPU Runtime。
 2. 將 `best_model.pt` 及原始資料集 ZIP 放置於 `/content/drive/MyDrive/DLHW3/`。
 3. 依序執行所有程式，即可完成模型建立、權重載入、TTA8 推論及 Kaggle Submission CSV 生成，無須重新訓練模型。
 4. 最終 Kaggle Submission 儲存於 `/content/drive/MyDrive/DLHW3/inference_reproduction/submissions/swinir_light_v1_ft3_epoch39_tta8.csv`。
@@ -131,7 +154,9 @@ TTA8 對四種旋轉及水平翻轉的組合分別進行推論，使用相同的
 
 CSV 欄位為 `id,image`，共 75 筆，`id` 為原始影像檔名 stem，`image` 為 PNG 的 Base64 字串。Submission 生成程式會自動驗證 PNG 尺寸、RGB 格式、8-bit PNG 格式、資料筆數、影像 ID，以及 Base64 解碼後的內容是否與原始 SR PNG 完全一致。
 
-原實驗最終 TTA8 Submission 的 Kaggle Score 為 **36.56403**。
+原實驗最終 TTA8 Submission 的 Kaggle Score 為 36.56403。
+使用繳交的 `best_model.pt` 搭配獨立的 `inference.ipynb`
+即可重現該結果，無須重新訓練模型。
 
 ## 8. 實驗結果
 
