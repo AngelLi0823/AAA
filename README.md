@@ -120,36 +120,18 @@ torch.save(ckpt['model'], root/'best_model.pt')
 
 ## 7. 使用 best_model.pt 重現最終推論
 
-原始 hw3finetune3.ipynb 中讀取包含訓練狀態的 best.pth。使用繳交的 best_model.pt 進行推論，不需要重新訓練模型。
+1. 開啟 `Inference.ipynb`，使用 GPU Runtime。
+2. 將 `best_model.pt` 及原始資料集 ZIP 放置於 `/content/drive/MyDrive/DLHW3/`。
+3. 依序執行所有程式，即可完成模型建立、權重載入、TTA8 推論及 Kaggle Submission CSV 生成，無須重新訓練模型。
+4. 最終 Kaggle Submission 儲存於 `/content/drive/MyDrive/DLHW3/inference_reproduction/submissions/swinir_light_v1_ft3_epoch39_tta8.csv`。
 
-1. 開啟 hw3finetune3.ipynb，使用 GPU Runtime，將 best_model.pt 放到 /content/drive/MyDrive/DLHW3/best_model.pt。
+推論採 RGB float32、像素正規化至 [0,1]、Batch Size 1、Workers 0。Single Inference 將右側及底部進行 Reflect Padding，使影像尺寸符合 Window Size 8 的倍數，模型輸出裁切回原始 LR 影像長寬的 4 倍。
 
-2. 執行 Google Drive 掛載及資料集解壓縮程式。
+TTA8 對四種旋轉及水平翻轉的組合分別進行推論，使用相同的 SwinIR-light 模型權重，將八組輸出進行逆向幾何變換後取逐像素平均。最後將輸出像素限制於 [0,1]，乘以 255 並四捨五入，轉換為 uint8 RGB PNG 影像。
 
-3. 執行以下初始化程式碼，再執行相關套件安裝、SwinIR 原始碼匯入及模型架構建立程式：
+CSV 欄位為 `id,image`，共 75 筆，`id` 為原始影像檔名 stem，`image` 為 PNG 的 Base64 字串。Submission 生成程式會自動驗證 PNG 尺寸、RGB 格式、8-bit PNG 格式、資料筆數、影像 ID，以及 Base64 解碼後的內容是否與原始 SR PNG 完全一致。
 
-from pathlib import Path
-import torch
-SAVE_ROOT = Path('/content/drive/MyDrive/DLHW3')
-DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-
-4. 跳過模型訓練、Fine-tuning 及訓練用 Checkpoint 載入程式，將原本載入最佳訓練 Checkpoint（best.pth）的推論初始化程式替換為以下內容：
-
-test_model = model.to(DEVICE).float()
-state = torch.load(SAVE_ROOT/'best_model.pt', map_location='cpu', weights_only=True)
-test_model.load_state_dict(state, strict=True)
-test_model.eval()
-BEST_EPOCH = 39
-assert sum(p.numel() for p in test_model.parameters()) == 929628
-
-5. 依序執行 Test Dataset 與 DataLoader 建立、Single/TTA8 Inference 函式定義，生成 SR 影像及 Kaggle CS）。完成後可依需求執行 CSV 下載程式。
-
-6. 最終 Kaggle 檔案為 /content/drive/MyDrive/DLHW3/submissions/swinir_light_v1_ft3_epoch39_tta8.csv。
-
-推論採 RGB float32、像素正規化至 [0,1]、Batch Size 1、Workers 0。Single Inference 將輸入影像的右側及底部進行 Reflect Padding，使影像尺寸符合 Window Size 8 的倍數，模型輸出裁切回原始 LR 影像長寬的 4 倍。TTA8 對四種旋轉及水平翻轉的組合分別進行推論，使用相同的 SwinIR-light 模型權重，將八組輸出進行逆向幾何變換後取逐像素平均。最後將輸出像素限制於 [0,1]，乘以 255 並四捨五入，轉換為 uint8 RGB PNG 影像。
-
-CSV 欄位為 id,image，共 75 筆，id 為原始影像檔名 stem，image 為 PNG 的 Base64 字串。
-最終 TTA8 Submission 的 Kaggle Score 為 36.56403。
+原實驗最終 TTA8 Submission 的 Kaggle Score 為 **36.56403**。
 
 ## 8. 實驗結果
 
